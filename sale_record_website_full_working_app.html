@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sale Record PRO</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"></script>
+<style>
+body{font-family:sans-serif;margin:0;background:#0f172a;color:#fff}
+header{padding:15px;text-align:center;background:#020617}
+.container{padding:20px}
+.cards{display:flex;gap:15px;flex-wrap:wrap}
+.card{background:#1e293b;padding:20px;border-radius:12px;flex:1}
+input,select,button{padding:10px;margin:5px 0;width:100%;border-radius:8px;border:none}
+button{background:#6366f1;color:#fff}
+table{width:100%;margin-top:20px;background:#1e293b;border-radius:10px}
+th,td{padding:10px}
+</style>
+</head>
+<body>
+
+<header><h2>Sale Record PRO</h2></header>
+
+<div class="container">
+
+<!-- AUTH -->
+<div id="auth">
+<input id="email" placeholder="Email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+<button onclick="signup()">Signup</button>
+</div>
+
+<!-- APP -->
+<div id="app" style="display:none">
+
+<div class="cards">
+<div class="card">Sales ₹<span id="sales">0</span></div>
+<div class="card">Expenses ₹<span id="expenses">0</span></div>
+<div class="card">Profit ₹<span id="profit">0</span></div>
+</div>
+
+<h3>Add Record</h3>
+<select id="type"><option value="sale">Sale</option><option value="expense">Expense</option></select>
+<input id="amount" type="number" placeholder="Amount">
+<input id="date" type="date">
+<button onclick="addRecord()">Save</button>
+
+<h3>Filter</h3>
+<input type="date" id="from">
+<input type="date" id="to">
+<button onclick="filterData()">Apply Filter</button>
+
+<canvas id="chart"></canvas>
+
+<table>
+<thead><tr><th>Type</th><th>Amount</th><th>Date</th></tr></thead>
+<tbody id="list"></tbody>
+</table>
+
+<button onclick="logout()">Logout</button>
+
+</div>
+
+</div>
+
+<script>
+// 🔥 ADD YOUR FIREBASE CONFIG HERE
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_DOMAIN",
+  projectId: "YOUR_ID",
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+let records = [];
+
+function signup(){
+  auth.createUserWithEmailAndPassword(email.value,password.value);
+}
+
+function login(){
+  auth.signInWithEmailAndPassword(email.value,password.value);
+}
+
+function logout(){ auth.signOut(); }
+
+auth.onAuthStateChanged(user=>{
+  if(user){
+    auth.style.display='none';
+    document.getElementById('app').style.display='block';
+    loadData();
+  }
+});
+
+async function addRecord(){
+  await db.collection('records').add({
+    type:type.value,
+    amount:parseFloat(amount.value),
+    date:date.value,
+    uid:auth.currentUser.uid
+  });
+}
+
+async function loadData(){
+  db.collection('records').where('uid','==',auth.currentUser.uid)
+  .onSnapshot(snap=>{
+    records = snap.docs.map(d=>d.data());
+    render(records);
+  });
+}
+
+function render(data){
+  let s=0,e=0;
+  list.innerHTML='';
+
+  data.forEach(r=>{
+    if(r.type==='sale') s+=r.amount; else e+=r.amount;
+    list.innerHTML+=`<tr><td>${r.type}</td><td>₹${r.amount}</td><td>${r.date}</td></tr>`;
+  });
+
+  sales.innerText=s;
+  expenses.innerText=e;
+  profit.innerText=s-e;
+
+  drawChart(data);
+}
+
+function filterData(){
+  const f=from.value;
+  const t=to.value;
+  const filtered=records.filter(r=>r.date>=f && r.date<=t);
+  render(filtered);
+}
+
+function drawChart(data){
+  const ctx=document.getElementById('chart');
+  const salesData=data.filter(r=>r.type==='sale');
+
+  new Chart(ctx,{
+    type:'bar',
+    data:{
+      labels:salesData.map(r=>r.date),
+      datasets:[{label:'Sales',data:salesData.map(r=>r.amount)}]
+    }
+  });
+}
+</script>
+
+</body>
+</html>
